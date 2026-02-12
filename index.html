@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Glitch Garden</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050505;
+            color: #00ff00;
+            font-family: 'Courier New', Courier, monospace;
+            cursor: crosshair;
+        }
+        canvas {
+            display: block;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            pointer-events: none;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border: 1px solid #00ff00;
+            box-shadow: 2px 2px 0px #00ff00;
+        }
+        h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 2px 0 #ff00ff, -2px 0 #00ffff;
+        }
+        p {
+            font-size: 0.8rem;
+            margin-top: 5px;
+            opacity: 0.8;
+        }
+        .scanline {
+            width: 100%;
+            height: 100px;
+            z-index: 10;
+            background: linear-gradient(0deg, rgba(0,0,0,0) 0%, rgba(255, 255, 255, 0.2) 50%, rgba(0,0,0,0) 100%);
+            opacity: 0.1;
+            position: absolute;
+            bottom: 100%;
+            animation: scanline 10s linear infinite;
+            pointer-events: none;
+        }
+        @keyframes scanline {
+            0% { bottom: 100%; }
+            100% { bottom: -100px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h1>Glitch Garden</h1>
+        <p>Click to plant a seed.</p>
+        <p>Observe digital decay.</p>
+    </div>
+    <div class="scanline"></div>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        const plants = [];
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        class Plant {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.segments = [];
+                this.age = 0;
+                this.maxAge = 100 + Math.random() * 100;
+                this.growthRate = 2 + Math.random() * 2;
+                this.angle = -Math.PI / 2; // Upwards
+                this.color = this.getRandomColor();
+                this.width = 4 + Math.random() * 4;
+                
+                // Initial segment
+                this.segments.push({
+                    x: this.x,
+                    y: this.y,
+                    angle: this.angle,
+                    width: this.width
+                });
+            }
+
+            getRandomColor() {
+                const colors = ['#00ff00', '#ff00ff', '#00ffff', '#ffff00'];
+                return colors[Math.floor(Math.random() * colors.length)];
+            }
+
+            grow() {
+                if (this.age > this.maxAge) return;
+
+                const last = this.segments[this.segments.length - 1];
+                
+                // Random drift
+                this.angle += (Math.random() - 0.5) * 0.5;
+                
+                // Glitch jump
+                let jumpX = 0;
+                let jumpY = 0;
+                if (Math.random() < 0.05) {
+                    jumpX = (Math.random() - 0.5) * 20;
+                    this.angle += (Math.random() - 0.5) * 2; // Sharp turn
+                }
+
+                const nextX = last.x + Math.cos(this.angle) * this.growthRate + jumpX;
+                const nextY = last.y + Math.sin(this.angle) * this.growthRate + jumpY;
+                
+                this.width *= 0.99; // Taper
+
+                this.segments.push({
+                    x: nextX,
+                    y: nextY,
+                    angle: this.angle,
+                    width: Math.max(0.5, this.width)
+                });
+
+                // Branching
+                if (Math.random() < 0.03 && this.width > 1) {
+                    const branch = new Plant(last.x, last.y);
+                    branch.angle = this.angle + (Math.random() < 0.5 ? 1 : -1) * (Math.PI / 4);
+                    branch.width = this.width * 0.6;
+                    branch.maxAge = this.maxAge * 0.6;
+                    branch.color = this.color;
+                    plants.push(branch);
+                }
+
+                this.age++;
+            }
+
+            draw() {
+                ctx.beginPath();
+                if (this.segments.length < 2) return;
+
+                // Glitch effect: draw offset channels
+                if (Math.random() < 0.1) {
+                    ctx.strokeStyle = this.getRandomColor();
+                    ctx.lineWidth = this.width * 2;
+                    ctx.globalAlpha = 0.3;
+                    const offsetX = (Math.random() - 0.5) * 10;
+                    ctx.moveTo(this.segments[0].x + offsetX, this.segments[0].y);
+                    for (let i = 1; i < this.segments.length; i++) {
+                        ctx.lineTo(this.segments[i].x + offsetX, this.segments[i].y);
+                    }
+                    ctx.stroke();
+                }
+
+                ctx.globalAlpha = 1.0;
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = this.width;
+                ctx.lineCap = 'round';
+                
+                ctx.moveTo(this.segments[0].x, this.segments[0].y);
+                for (let i = 1; i < this.segments.length; i++) {
+                    ctx.lineTo(this.segments[i].x, this.segments[i].y);
+                }
+                ctx.stroke();
+
+                // Draw "flowers" or data nodes at the end
+                if (this.age > this.maxAge) {
+                    const last = this.segments[this.segments.length - 1];
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(last.x - 2, last.y - 2, 4, 4);
+                }
+            }
+        }
+
+        canvas.addEventListener('click', (e) => {
+            plants.push(new Plant(e.clientX, e.clientY));
+        });
+
+        // Auto plant one
+        plants.push(new Plant(window.innerWidth / 2, window.innerHeight));
+
+        function animate() {
+            // Fade out trail effect
+            ctx.fillStyle = 'rgba(5, 5, 5, 0.1)';
+            ctx.fillRect(0, 0, width, height);
+
+            for (let i = 0; i < plants.length; i++) {
+                plants[i].grow();
+                plants[i].draw();
+            }
+
+            // Random screen glitch
+            if (Math.random() < 0.02) {
+                const h = Math.random() * height;
+                const y = Math.random() * height;
+                const spliceWidth = width;
+                const offset = (Math.random() - 0.5) * 20;
+                const imageData = ctx.getImageData(0, y, width, h);
+                ctx.putImageData(imageData, offset, y);
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
